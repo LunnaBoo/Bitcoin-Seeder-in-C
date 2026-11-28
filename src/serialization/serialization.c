@@ -9,7 +9,7 @@
  */
 
 #include "serialization.h"
-#include "protocol.h"
+#include "netbase/netbase.h"
 
 // Concatenate byte-by-byte of the value in little endian order
 /*

@@ -1,9 +1,9 @@
-#include "bitcoin.h"
-#include "database.h"
-#include "debug.h"
-#include "netbase.h"
-#include "protocol.h"
-#include "serialization.h"
+#include "bitcoin_protocol/bitcoin.h"
+#include "bitcoin_protocol/protocol.h"
+#include "database/database.h"
+#include "debug/debug.h"
+#include "netbase/netbase.h"
+#include "serialization/serialization.h"
 #include <getopt.h>
 #include <stdio.h>
 #include <stdlib.h>

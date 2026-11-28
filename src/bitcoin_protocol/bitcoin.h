@@ -1,8 +1,9 @@
 #ifndef BITCOIN_H
 #define BITCOIN_H
 
-#include "netbase.h"
-#include "serialization.h"
+#include "netbase/netbase.h"
+#include "protocol.h"
+#include "serialization/serialization.h"
 
 int send_version(int fd, const int network, const unsigned char *peer_ip,
                  int my_port, unsigned char *buf);

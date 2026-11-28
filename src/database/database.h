@@ -3,7 +3,7 @@
 
 #define INITIAL_CAPACITY 65536
 
-#include "protocol.h"
+#include "bitcoin_protocol/protocol.h"
 #include "utils.h"
 
 typedef struct s_peer_addr {

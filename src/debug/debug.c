@@ -1,4 +1,5 @@
 #include "debug.h"
+#include <stdio.h>
 
 void print_addresses(struct addrinfo *res, char *hostname, int limit) {
   // prints all addresses found in a addrinfo linked list from a hostname

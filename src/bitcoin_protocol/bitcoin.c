@@ -1,6 +1,4 @@
 #include "bitcoin.h"
-#include "protocol.h"
-#include "serialization.h"
 
 // TODO: VERSION_PAYLOAD_LEN for the serialized_payload and message is messed up
 // because of the user_agent. Gotta fix the user_agent length problem so

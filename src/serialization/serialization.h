@@ -1,7 +1,7 @@
 #ifndef SERIALIZATION_H
 #define SERIALIZATION_H
 
-#include "protocol.h"
+#include "bitcoin_protocol/protocol.h"
 #include "utils.h"
 #include <arpa/inet.h>
 

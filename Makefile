@@ -1,24 +1,22 @@
-CFLAGS = -Wall -Wextra -pthread
-LDLIBS = -lcrypto
-TARGET = dnsseed
-RM = rm -rf
+CFLAGS   = -Wall -Wextra -pthread -Isrc
+LDLIBS   = -lcrypto -lsqlite3 -pthread
+TARGET   = dnsseed
+RM       = rm -rf
 
-OBJDIR = build
-SRCS = $(wildcard src/*.c)
-OBJS = $(SRCS:src/%.c=$(OBJDIR)/%.o)
+OBJDIR   = build
+SRCS     = $(wildcard src/*.c src/*/*.c)
+OBJS     = $(patsubst src/%.c,$(OBJDIR)/%.o,$(SRCS))
 
 all: $(TARGET)
 
 $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $(OBJS) $(LDLIBS)
 
-$(OBJDIR)/%.o: src/%.c | $(OBJDIR)
+$(OBJDIR)/%.o: src/%.c
+	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(OBJDIR):
-	mkdir -p $(OBJDIR)
-
-clean: 
+clean:
 	$(RM) $(OBJDIR)
 
 fclean: clean

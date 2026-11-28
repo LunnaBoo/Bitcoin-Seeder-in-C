@@ -1,9 +1,8 @@
 #ifndef DEBUG_H
 #define DEBUG_H
 
-#include "netbase.h"
-#include "protocol.h"
-#include "utils.h"
+#include "bitcoin_protocol/protocol.h"
+#include "netbase/netbase.h"
 
 void print_addresses(struct addrinfo *res, char *hostname, int limit);
 void address_printer(char *message, struct addrinfo *p);

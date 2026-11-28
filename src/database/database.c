@@ -1,6 +1,7 @@
 #include "database.h"
+#include "bitcoin_protocol/protocol.h"
 #include <iso646.h>
-
+#include <sqlite3.h>
 // hash_map implementation section
 
 #define FNV_OFFSET 14695981039346656037UL
@@ -383,5 +384,30 @@ void peer_init(t_peer *peer, t_net_addr net_addr) {
 }
 
 // init
+
+// persistent memory section
+
+int sqlite3_init(sqlite3 *db) {
+  int return_code;
+
+  return_code = sqlite3_open_v2(
+      "database", &db,
+      SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX, NULL);
+  if (return_code != SQLITE_OK) {
+    sqlite3_close_v2(db);
+    return 1;
+  }
+
+  return 0;
+}
+
+int sqlite3_load(void) {
+  //
+  return 0;
+}
+// No timer yet, only flush. Timer logic etc will live in dumper_routine()
+void sqlite3_dump(sqlite3 *db, t_addr_db *ephemeral_db) {
+  //
+}
 
 // persistent memory section

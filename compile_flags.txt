@@ -1,0 +1,5 @@
+-Isrc
+-Wall
+-Wextra
+-pthread
+-std=gnu11

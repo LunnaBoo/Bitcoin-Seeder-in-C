@@ -1,9 +1,8 @@
 #ifndef PROTOCOL_H
 #define PROTOCOL_H
 
-#include "netbase.h"
 #include "utils.h"
-#include <stdint.h>
+
 enum { checksum_length = 4, command_length = 12, magic_length = 4 };
 
 enum { main_net = 1, test_net = 2, test_net3 = 3, sig_net = 4, namecoin = 5 };
