@@ -9,7 +9,7 @@ enum { main_net = 1, test_net = 2, test_net3 = 3, sig_net = 4, namecoin = 5 };
 
 #define DEFAULT_PORT "8333"
 #define SERVICES 1
-#define VERSION 70015
+#define CLIENT_VERSION 70015
 
 // must update MY_SUBVERSION_SIZE after changing SUBVERSION
 #define SUBVERSION "/boo:0.1.0/"

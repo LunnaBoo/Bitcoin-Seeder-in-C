@@ -271,6 +271,7 @@ void pack_message(unsigned char *buf, t_message message, size_t payload_len) {
   if (payload_len > 0)
     memcpy(buf + 24, message.payload, payload_len);
 }
+
 static int unpack_header(unsigned char *buf, t_message_header *header) {
   int offset = 0;
 
@@ -436,6 +437,20 @@ static int unpack_var_str(t_var_str *var_str, unsigned char *buf,
   return 0;
 }
 
+// should add more checks and a validate_version_fields() sister.
+
+// If a peer sends invalid net_addr through ADDR: Ignore that address. If
+// through VERSION: ban peer.
+int validate_net_addr(t_net_addr addr) {
+  const unsigned char zero_ip[16] = {0};
+
+  if (addr.port == 0)
+    return 1;
+  if (memcmp(addr.ip, zero_ip, 16) == 0)
+    return 1;
+  return 0;
+}
+
 // helper
 static void apply_full_version_fields(t_version_payload *payload,
                                       int32_t version, uint64_t services,
@@ -513,6 +528,9 @@ int unpack_version_payload(t_version_payload *payload, unsigned char *buf,
     return 0;
   }
   unpack_net_addr(&addr_from, buf_cursor, false);
+
+  if (validate_net_addr(addr_from) == 1)
+    return 1;
 
   buf_cursor = check_overflow(&reader, 8);
   if (!buf_cursor) {

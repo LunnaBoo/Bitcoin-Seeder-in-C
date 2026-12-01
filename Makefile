@@ -22,6 +22,9 @@ clean:
 fclean: clean
 	$(RM) $(TARGET)
 
+ffclean: fclean
+	$(RM) database
+
 re: fclean all
 
 test:

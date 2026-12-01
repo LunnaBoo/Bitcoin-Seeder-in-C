@@ -76,7 +76,7 @@ void version_payload_init(t_version_payload *payload,
   t_net_addr *addr_recv = &payload->addr_recv;
   t_net_addr *addr_from = &payload->addr_from;
 
-  payload->version = VERSION;
+  payload->version = CLIENT_VERSION;
   payload->services = SERVICES;
   payload->timestamp = time(NULL);
 

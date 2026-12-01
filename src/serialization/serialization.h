@@ -2,7 +2,6 @@
 #define SERIALIZATION_H
 
 #include "bitcoin_protocol/protocol.h"
-#include "utils.h"
 #include <arpa/inet.h>
 
 #define MAX_ADDR_COUNT 1000

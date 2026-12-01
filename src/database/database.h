@@ -5,6 +5,7 @@
 
 #include "bitcoin_protocol/protocol.h"
 #include "utils.h"
+#include <sqlite3.h>
 
 typedef struct s_peer_addr {
   unsigned char ip[16];
@@ -13,11 +14,11 @@ typedef struct s_peer_addr {
 
 typedef struct s_peer {
   t_peer_addr addr;
-  uint64_t services;      // services it provides (ex.: addr or addrv2)
-  int32_t client_version; // >= 70001 = good | <= 31900 = bad (should ban)
-  int64_t last_success;   // UNIX timestamp of last successfull connection
-  int64_t last_tried;     // UNIX timestamp of last connection attempt
-  int32_t blocks;         // >= 350.000 = good
+  uint64_t services;    // services it provides (ex.: addr or addrv2)
+  int32_t version;      // >= 70001 = good | <= 31900 = bad (should ban)
+  int64_t last_success; // UNIX timestamp of last successfull connection
+  int64_t last_tried;   // UNIX timestamp of last connection attempt
+  int32_t blocks;       // >= 350.000 = good
   int32_t total_attempts;
   int32_t total_successes;
   uint8_t banned;
@@ -57,15 +58,15 @@ typedef struct s_peer_storage {
 } t_peer_storage;
 
 // Most important one
-typedef struct s_addr_db {
+typedef struct s_database_manager {
   t_peer_map *peer_map;         // maps addresses to IDs. Used to access storage
   t_peer_storage *peer_storage; // stores all PEERS. (banned are wiped)
   t_circular_buff *retry_queue; // stores tried peer ADDRESSES for next retries
   t_stack_manager *untried_stack; // stores peer ADDRESSES that were never tried
-  //  t_peer_addr *banned_peers;   // stores all BANNED peer ADDRESSES
+  sqlite3 *database;
 
   // Add an array of good nodes, maybe? Gotta implement good/bad logic first...
-} t_addr_db;
+} t_database_manager;
 
 t_peer_map *peer_map_create(void);
 void peer_map_destroy(t_peer_map *peer_map);
@@ -87,7 +88,9 @@ void peer_init(t_peer *peer, t_net_addr net_addr);
 int peer_storage_set(t_peer_storage *peer_storage, t_peer peer, size_t id);
 void peer_storage_destroy(t_peer_storage *peer_storage);
 
-void database_init(t_addr_db *addr_db);
-void database_destroy(t_addr_db *db);
+int db_manager_init(t_database_manager *addr_db);
+void db_manager_destroy(t_database_manager *db);
+int database_load(sqlite3 *db, t_database_manager *ephemeral_db);
+int database_dump(sqlite3 *db, t_database_manager *ephemeral_db);
 
 #endif

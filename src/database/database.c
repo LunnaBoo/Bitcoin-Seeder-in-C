@@ -1,7 +1,6 @@
 #include "database.h"
 #include "bitcoin_protocol/protocol.h"
 #include <iso646.h>
-#include <sqlite3.h>
 // hash_map implementation section
 
 #define FNV_OFFSET 14695981039346656037UL
@@ -354,7 +353,7 @@ int peer_storage_set(t_peer_storage *peer_storage, t_peer peer, size_t id) {
   return 0;
 }
 
-void database_destroy(t_addr_db *db) {
+void db_manager_destroy(t_database_manager *db) {
   if (!db)
     return;
   peer_map_destroy(db->peer_map);
@@ -363,11 +362,20 @@ void database_destroy(t_addr_db *db) {
   peer_storage_destroy(db->peer_storage);
 }
 
-void database_init(t_addr_db *addr_db) {
+int database_init(sqlite3 **db);
+int db_manager_init(t_database_manager *addr_db) {
+  sqlite3 *db = NULL;
+
   addr_db->peer_map = peer_map_create();
   addr_db->retry_queue = retry_queue_create();
   addr_db->untried_stack = untried_stack_create();
   addr_db->peer_storage = peer_storage_create();
+  if (database_init(&db) == 1) {
+    addr_db->database = NULL;
+    return 1;
+  }
+  addr_db->database = db;
+  return 0;
 }
 
 void peer_init(t_peer *peer, t_net_addr net_addr) {
@@ -376,7 +384,7 @@ void peer_init(t_peer *peer, t_net_addr net_addr) {
   peer->services = net_addr.services;
   peer->banned = 0;
   peer->blocks = 0;
-  peer->client_version = 0;
+  peer->version = 0;
   peer->last_success = 0;
   peer->last_tried = 0;
   peer->total_successes = 0;
@@ -387,27 +395,159 @@ void peer_init(t_peer *peer, t_net_addr net_addr) {
 
 // persistent memory section
 
-int sqlite3_init(sqlite3 *db) {
-  int return_code;
+int database_init(sqlite3 **db) {
+  static const char *SCHEMA_SQL =
+      "CREATE TABLE IF NOT EXISTS peers ("
+      "ip BLOB NOT NULL,"
+      "port INTEGER NOT NULL CHECK (port > 0 AND port <= 65535),"
+      "services INTEGER NOT NULL,"
+      "version INTEGER,"
+      "last_success INTEGER,"
+      "last_tried INTEGER,"
+      "blocks INTEGER,"
+      "total_attempts INTEGER NOT NULL CHECK (total_attempts >= 0),"
+      "total_successes INTEGER NOT NULL CHECK (total_successes >= 0),"
+      "banned INTEGER NOT NULL CHECK (banned IN (0,1)),"
+      "PRIMARY KEY (ip, port)"
+      ");";
 
-  return_code = sqlite3_open_v2(
-      "database", &db,
-      SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX, NULL);
-  if (return_code != SQLITE_OK) {
-    sqlite3_close_v2(db);
+  if (sqlite3_open_v2("database", db,
+                      SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE |
+                          SQLITE_OPEN_NOMUTEX,
+                      NULL) != SQLITE_OK) {
+    sqlite3_close_v2(*db);
+    return 1;
+  }
+  if (sqlite3_exec(*db, SCHEMA_SQL, NULL, NULL, NULL) != SQLITE_OK) {
+    sqlite3_close_v2(*db);
     return 1;
   }
 
   return 0;
 }
 
-int sqlite3_load(void) {
-  //
+// loads data from persistent memory into ephemeral
+int database_load(sqlite3 *db, t_database_manager *ephemeral_db) {
+  static const char *SQL_SELECT =
+      "SELECT ip, port, services, version, last_success, last_tried, blocks, "
+      "total_attempts, total_successes, banned FROM peers ORDER BY last_tried "
+      "ASC, ip ASC, "
+      "port ASC;";
+  sqlite3_stmt *stmt;
+  size_t id;
+
+  id = 0;
+  stmt = NULL;
+  if (sqlite3_prepare_v2(db, SQL_SELECT, -1, &stmt, NULL) != SQLITE_OK)
+    return 1;
+
+  while (1) {
+    int rc;
+
+    rc = sqlite3_step(stmt);
+    if (rc == SQLITE_DONE)
+      break;
+    if (rc != SQLITE_ROW) {
+      sqlite3_finalize(stmt);
+      return 1;
+    }
+
+    t_peer peer;
+    memset(&peer, 0, sizeof(peer));
+
+    if (sqlite3_column_bytes(stmt, 0) == (int)sizeof(peer.addr.ip)) {
+      const void *blob = sqlite3_column_blob(stmt, 0);
+      if (blob)
+        memcpy(peer.addr.ip, blob, sizeof(peer.addr.ip));
+    }
+
+    peer.addr.port = (uint16_t)sqlite3_column_int(stmt, 1);
+    peer.services = (uint64_t)sqlite3_column_int64(stmt, 2);
+    peer.version = sqlite3_column_int(stmt, 3);
+    peer.last_success = sqlite3_column_int64(stmt, 4);
+    peer.last_tried = sqlite3_column_int64(stmt, 5);
+    peer.blocks = sqlite3_column_int(stmt, 6);
+    peer.total_attempts = sqlite3_column_int(stmt, 7);
+    peer.total_successes = sqlite3_column_int(stmt, 8);
+    peer.banned = (uint8_t)sqlite3_column_int(stmt, 9);
+
+    peer_storage_set(ephemeral_db->peer_storage, peer, id);
+    peer_map_set(ephemeral_db->peer_map, peer.addr, id);
+
+    // ORDER BY last_tried ASC makes sure untried comes first, then longest
+    // last_tried up to most recently tried. This keeps retry_queue consistent
+    if (peer.total_attempts == 0)
+      untried_stack_push(ephemeral_db->untried_stack, peer.addr);
+    else
+      retry_queue_push(ephemeral_db->retry_queue, peer.addr);
+
+    id++;
+  }
+
+  sqlite3_finalize(stmt);
   return 0;
 }
-// No timer yet, only flush. Timer logic etc will live in dumper_routine()
-void sqlite3_dump(sqlite3 *db, t_addr_db *ephemeral_db) {
-  //
-}
 
+// No timer yet, only flush. Timer logic etc will live in dumper_routine()
+int database_dump(sqlite3 *db, t_database_manager *ephemeral_db) {
+  static const char *SQL_INSERT =
+      "INSERT INTO peers (ip, port, services, version, last_success, "
+      "last_tried, blocks, total_attempts, total_successes, banned) VALUES "
+      "(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT (ip, port) DO "
+      "NOTHING";
+  sqlite3_stmt *stmt;
+
+  stmt = NULL;
+  if (sqlite3_prepare_v2(db, SQL_INSERT, -1, &stmt, NULL) != SQLITE_OK)
+    return 1;
+
+  // begin transaction
+  if (sqlite3_exec(db, "BEGIN IMMEDIATE;", NULL, NULL, NULL) != SQLITE_OK) {
+    sqlite3_finalize(stmt);
+    return 1;
+  }
+  if (sqlite3_exec(db, "DELETE FROM peers;", NULL, NULL, NULL) != SQLITE_OK) {
+    sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+    sqlite3_finalize(stmt);
+    return 1;
+  }
+
+  for (size_t i = 0; i < ephemeral_db->peer_storage->nb_entries; i++) {
+    const t_peer peer = ephemeral_db->peer_storage->storage[i];
+
+    sqlite3_reset(stmt);
+    sqlite3_clear_bindings(stmt);
+
+    if (sqlite3_bind_blob(stmt, 1, peer.addr.ip, sizeof(peer.addr.ip),
+                          SQLITE_STATIC) ||
+        sqlite3_bind_int(stmt, 2, peer.addr.port) ||
+        sqlite3_bind_int64(stmt, 3, peer.services) ||
+        sqlite3_bind_int(stmt, 4, peer.version) ||
+        sqlite3_bind_int64(stmt, 5, peer.last_success) ||
+        sqlite3_bind_int64(stmt, 6, peer.last_tried) ||
+        sqlite3_bind_int(stmt, 7, peer.blocks) ||
+        sqlite3_bind_int(stmt, 8, peer.total_attempts) ||
+        sqlite3_bind_int(stmt, 9, peer.total_successes) ||
+        sqlite3_bind_int(stmt, 10, peer.banned) != SQLITE_OK) {
+      sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+      sqlite3_finalize(stmt);
+      return 1;
+    }
+
+    if (sqlite3_step(stmt) != SQLITE_DONE) {
+      sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+      sqlite3_finalize(stmt);
+      return 1;
+    }
+  }
+  // commit transaction
+  if (sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
+    sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+    sqlite3_finalize(stmt);
+    return 1;
+  }
+
+  sqlite3_finalize(stmt);
+  return 0;
+}
 // persistent memory section
